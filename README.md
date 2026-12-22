@@ -1,0 +1,62 @@
+# MagicOS 11 wallpaper patch
+
+Honor's wallpaper page (`Settings > Home screen & style > Wallpapers`) is empty without internet: it shows only
+"No Internet connection". This patch for `HnThemeManager.apk` 20.0.11.330 (MagicOS 11, Android 17) keeps wallpapers
+that are stored on the phone on that page at all times.
+
+| | Stock app | With this patch |
+|---|---|---|
+| Offline | "No Internet connection" only, no page title | `Stock` and `Taro's Pick` rows, the notice below them |
+| `Themes > Me > Customize` | theme packages and downloads | also the green wallpaper |
+| Online | Honor's rows | the two local rows, then all of Honor's rows |
+| Applying | Honor's editor | the same editor: Lock screen, Home screen or both |
+
+The rows use the page's own row type, so size, corners and swiping are the same as in the online rows.
+
+## How it works
+
+- `src/.../OfflineWallpapers.java` is the whole feature. `build.py` adds five small calls to it in the app's smali.
+- `Themes > Me > Customize` lists only theme packages and downloads. The same class adds the wallpapers that are plain
+  image files, such as the green one, to that list.
+- Cards show 360x720 thumbnails. The full image is opened only when you tap a card.
+- Wallpapers inside Honor's theme packages (`.hwt`) are listed in place and unpacked to the app's cache when tapped.
+- The rows come from `/product_h/etc/wallpaper/offline_index.tsv`, one card per line, separated by tabs:
+
+  ```
+  stock|pick <TAB> image or .hwt path <TAB> file inside the .hwt, or empty <TAB> thumbnail path
+  ```
+
+- `build_assets.py` makes the thumbnails, the index and a dark green version of the default wallpaper. The green version
+  is made in OKLab: brightness structure, grain and the warm rim light stay, the blue-grey light turns green.
+
+No Honor artwork and no other artwork is included here. Use your own images and the theme packages of your own phone.
+
+## Build
+
+You need Python 3 with NumPy and Pillow, a JDK, the Android SDK (platform 36 or newer), baksmali, smali and a signing key.
+
+```bash
+export ANDROID_SDK=... BAKSMALI=baksmali.jar SMALI=smali.jar
+export KEYSTORE=... KEY_ALIAS=... KEYSTORE_PASS=... KEY_PASS=...
+python3 build.py STOCK_HnThemeManager.apk HnThemeManager.apk
+python3 build_assets.py --themes THEMES_FOLDER --picks YOUR_IMAGES --out assets
+```
+
+The build stops if an anchor is not found exactly once, or if the added code uses a class, field or method that the app
+does not have. Another app version therefore fails to build instead of crashing on the phone.
+
+## Install into a ROM image
+
+1. Replace `system/priv-app/HnThemeManager/HnThemeManager.apk`. Delete its `oat` folder and `.apk.prof`; both describe
+   the old code.
+2. Copy `assets/offline_index.tsv`, `picks/` and `thumbs/` into `/product_h/etc/wallpaper/`, next to the folders that are
+   already there. Copy `wallpaper1.jpg` to `/product_h/wallpaper/`.
+3. Your key is not Honor's, so the app would lose its signature permissions. `framework/DadaSignerTrust.java` shows how
+   the port keeps them: only for three listed preinstalled apps, only with the port's own key, never after an update.
+   It needs a call in the permission check of `services.jar`.
+
+This cannot be installed as a normal app update.
+
+## Tested on
+
+Xiaomi 15 (`dada`) with a MagicOS 11.0.0.125 port: online, offline, after `pm clear`, and applying to each screen.

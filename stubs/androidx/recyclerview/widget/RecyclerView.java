@@ -1,0 +1,1 @@
+package androidx.recyclerview.widget; public class RecyclerView extends android.view.ViewGroup { public static abstract class Adapter {} public static abstract class m {} public RecyclerView(android.content.Context c) { super(c); } protected void onLayout(boolean a,int b,int c,int d,int e) {} public void setAdapter(Adapter a) {} public void setLayoutManager(m m) {} }

@@ -1,0 +1,1 @@
+package com.hihonor.android.thememanager.settingspersonalization.models; public class NewSystemSettingWallpaperMutiRecommendModel extends com.hihonor.android.thememanager.core.recommend.base.BaseRecommendModel {}

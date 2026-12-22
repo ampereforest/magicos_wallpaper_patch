@@ -1,0 +1,1 @@
+package com.hihonor.android.thememanager.logic.recommend.ui.adapter; public class RecommendTypeAdapter extends androidx.recyclerview.widget.RecyclerView.Adapter { public RecommendTypeAdapter(android.util.SparseArray p, boolean b) {} public void setNewData(java.util.List d) {} }

@@ -97,6 +97,25 @@ public final class OfflineWallpapers {
         }
     }
 
+    /** Opens the stock apply screen for a wallpaper added by addToCustomize(). Returns false for every other one. */
+    public static boolean openFromCustomize(Context context, WallPaperInfo wallpaper) {
+        Activity activity = activityOf(context);
+        if (activity == null) {
+            return false;
+        }
+        try {
+            for (String[] field : index()) {
+                if (field[2].isEmpty() && field[1].equals(wallpaper.packagePath)) {
+                    apply(activity, field[1], "");
+                    return true;
+                }
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "Local wallpapers not readable", e);
+        }
+        return false;
+    }
+
     /** Puts the local rows above the notice in every "No Internet connection" view below root. */
     public static void attach(Activity activity, View root, int page) {
         View notice = page == PAGE_WALLPAPERS && root != null ? root.findViewById(ID_NO_NETWORK) : null;

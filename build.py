@@ -86,6 +86,21 @@ def list_in_customize(code):
     return code[:at] + f'\n    invoke-static {{v2}}, {HOOK}->addToCustomize(Ljava/util/List;)V\n' + code[at:]
 
 
+def open_from_customize(code):
+    """Customize opens a card as part of its theme package; the local image files go to the apply screen instead."""
+    start, end = method(code, '.method public final onItemClick(Lcom/chad/library/adapter/base/BaseQuickAdapter;Landroid/view/View;I)V')
+    anchor = f'    check-cast p2, L{APP}/common/WallPaperInfo;\n'
+    body = replace_once(code[start:end], anchor, anchor + f'''
+    iget-object p3, p0, Lcom/chad/library/adapter/base/BaseQuickAdapter;->mContext:Landroid/content/Context;
+    invoke-static {{p3, p2}}, {HOOK}->openFromCustomize(Landroid/content/Context;L{APP}/common/WallPaperInfo;)Z
+    move-result p3
+    if-eqz p3, :theme_package
+    return-void
+    :theme_package
+''')
+    return code[:start] + body + code[end:]
+
+
 def main():
     build, original = fresh(ROOT / 'build'), Path(sys.argv[1])
     tree = build / 'smali'
@@ -95,6 +110,7 @@ def main():
     patch(tree / APP / 'SystemSettingThemeActivity.smali', attach_in_activity)
     patch(tree / APP / 'settingspersonalization/fragments/NewWallpaperRecommendMultiTabFragment.smali', attach_in_fragment)
     patch(tree / 'jf.smali', list_in_customize)
+    patch(tree / APP / 'diyresource/ui/DiyListAdapter.smali', open_from_customize)
     added = compile_java(build)
     second = build / 'smali2'
     disassemble(original, 'classes2.dex', second)

@@ -15,9 +15,9 @@ The rows use the page's own row type, so size, corners and swiping are the same 
 
 ## How it works
 
-- `src/.../OfflineWallpapers.java` is the whole feature. `build.py` adds five small calls to it in the app's smali.
+- `src/.../OfflineWallpapers.java` is the whole feature. `build.py` adds six small calls to it in the app's smali.
 - `Themes > Me > Customize` lists only theme packages and downloads. The same class adds the wallpapers that are plain
-  image files, such as the green one, to that list.
+  image files, such as the green one, to that list, and opens them in the editor.
 - Cards show 360x720 thumbnails. The full image is opened only when you tap a card.
 - Wallpapers inside Honor's theme packages (`.hwt`) are listed in place and unpacked to the app's cache when tapped.
 - The rows come from `/product_h/etc/wallpaper/offline_index.tsv`, one card per line, separated by tabs:

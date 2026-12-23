@@ -45,6 +45,45 @@ python3 build_assets.py --themes THEMES_FOLDER --picks YOUR_IMAGES --out assets
 The build stops if an anchor is not found exactly once, or if the added code uses a class, field or method that the app
 does not have. Another app version therefore fails to build instead of crashing on the phone.
 
+## Dark green default wallpaper
+
+Two scripts make a green version of Honor's orange dual-orb wallpaper and turn it into the theme of the first start:
+
+```bash
+python3 build_green_orbs.py ORANGE_ORBS.jpg orbs_square.jpg 0.66
+python3 build_default_theme.py Glory.hwt orbs_square.jpg assets
+```
+
+The second script writes `Emerald.hwt`, `green_orbs.jpg` (1200x2670, orbs exactly in the middle) and `green_orbs_thumb.jpg`.
+
+1. Copy `green_orbs.jpg` to `/product_h/wallpaper/`, the thumbnail to `/product_h/etc/wallpaper/thumbs/green_orbs.jpg`
+   and `Emerald.hwt` to `/product_h/region_comm/china/themes/`.
+2. Put this line first in `offline_index.tsv`, so the wallpaper is the first card in the `Stock` row:
+
+   ```
+   stock<TAB>/product_h/wallpaper/green_orbs.jpg<TAB><TAB>/product_h/etc/wallpaper/thumbs/green_orbs.jpg
+   ```
+
+3. In `/product_h/region_comm/china/xml/settings_defaults.xml` set `hn_def_theme` to
+   `/product_h/region_comm/china/themes/Emerald.hwt`. MagicOS reads it when user data is new, so a factory reset brings
+   the green wallpaper back. A phone that is already set up keeps its present wallpaper.
+
+`Emerald` keeps the icons, always-on display and lock screen layout of `Glory`.
+
+## Keep screen-shaped pictures centred
+
+Honor's wallpaper editor asks an AI which section of a picture to show. It does so even when the picture has exactly the
+shape of the screen: the green orbs came out enlarged by 1/0.85 and up to 180 pixels off centre. `build_editor.py` adds
+one rule to `HnWallpaperEditor.apk` 153.0.0.637: a picture whose shape is within 1 % of the target is shown whole. Other
+pictures still go through the AI, and moving or enlarging by hand works as before.
+
+```bash
+python3 build_editor.py STOCK_HnWallpaperEditor.apk HnWallpaperEditor.apk
+```
+
+Replace `system/priv-app/HnWallpaperEditor/HnWallpaperEditor.apk` and delete its `oat` folder and `.apk.prof`. The file
+keeps Honor's signing block. Android accepts that for apps on the system partition only; it cannot be installed as an update.
+
 ## Install into a ROM image
 
 1. Replace `system/priv-app/HnThemeManager/HnThemeManager.apk`. Delete its `oat` folder and `.apk.prof`; both describe

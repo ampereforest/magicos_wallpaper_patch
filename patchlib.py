@@ -32,11 +32,11 @@ def fresh(path):
     return path
 
 
-def compile_java(build):
+def compile_java(build, module=ROOT):
     """Compile src/ against stubs/; return the dex bytes."""
     stubs, classes, dex = (fresh(build / name) for name in ('stubs', 'classes', 'dex'))
-    run('javac', '-nowarn', '--release', '17', '-cp', ANDROID_JAR, '-d', stubs, *sorted((ROOT / 'stubs').rglob('*.java')))
-    run('javac', '--release', '17', '-cp', f'{ANDROID_JAR}:{stubs}', '-d', classes, *sorted((ROOT / 'src').rglob('*.java')))
+    run('javac', '-nowarn', '--release', '17', '-cp', ANDROID_JAR, '-d', stubs, *sorted((module / 'stubs').rglob('*.java')))
+    run('javac', '--release', '17', '-cp', f'{ANDROID_JAR}:{stubs}', '-d', classes, *sorted((module / 'src').rglob('*.java')))
     run('java', '-cp', BUILD_TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '35',
         '--lib', ANDROID_JAR, '--classpath', stubs, '--output', dex, *sorted(classes.rglob('*.class')))
     return (dex / 'classes.dex').read_bytes()

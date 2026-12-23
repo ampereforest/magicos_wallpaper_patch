@@ -87,7 +87,7 @@ def previews(glory, wallpaper):
 def main():
     source, square, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
     wallpaper = Image.open(square).convert('RGB')
-    page(wallpaper, *SCREEN).save(out / 'green_orbs.jpg', quality=95, subsampling=0)
+    page(wallpaper, *SCREEN).save(out / 'green_orbs.jpg', quality=98, subsampling=0)
     with zipfile.ZipFile(source) as glory, zipfile.ZipFile(out / 'Emerald.hwt', 'w', zipfile.ZIP_DEFLATED) as theme:
         def add(name, data):
             theme.writestr(zipfile.ZipInfo(name, DATE), data, zipfile.ZIP_DEFLATED)

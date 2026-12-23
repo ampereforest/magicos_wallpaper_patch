@@ -50,7 +50,7 @@ does not have. Another app version therefore fails to build instead of crashing 
 Two scripts make a green version of Honor's orange dual-orb wallpaper and turn it into the theme of the first start:
 
 ```bash
-python3 build_green_orbs.py ORANGE_ORBS.jpg orbs_square.jpg 0.66
+python3 build_green_orbs.py ORANGE_ORBS.jpg orbs_square.jpg
 python3 build_default_theme.py Glory.hwt orbs_square.jpg assets
 ```
 
@@ -70,12 +70,16 @@ The second script writes `Emerald.hwt`, `green_orbs.jpg` (1200x2670, orbs exactl
 
 `Emerald` keeps the icons, always-on display and lock screen layout of `Glory`.
 
-## Keep screen-shaped pictures centred
+## Wallpaper editor: centred and without blocks
 
 Honor's wallpaper editor asks an AI which section of a picture to show. It does so even when the picture has exactly the
 shape of the screen: the green orbs came out enlarged by 1/0.85 and up to 180 pixels off centre. `build_editor.py` adds
 one rule to `HnWallpaperEditor.apk` 153.0.0.637: a picture whose shape is within 1 % of the target is shown whole. Other
 pictures still go through the AI, and moving or enlarging by hand works as before.
+
+The editor also stores every wallpaper as JPEG with quality 90. That breaks slow dark gradients into visible 8x8 blocks.
+The patch stores them with quality 98. The green picture itself needs a little grain for the same reason: a perfectly
+clean gradient turns into blocks even at a high quality.
 
 ```bash
 python3 build_editor.py STOCK_HnWallpaperEditor.apk HnWallpaperEditor.apk

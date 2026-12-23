@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Honor's wallpaper editor: show a picture whole when it already has the shape of the screen.
+"""Honor's wallpaper editor: screen-shaped pictures are shown whole, and wallpapers are stored without JPEG blocks.
 
 The editor asks an AI for the section to show, also for 1200x2670 pictures, and enlarged them off centre. Other pictures
 still go through the AI. Honor's signing block is kept: Android reads the certificate of apps on the system partition
@@ -7,6 +7,7 @@ without checking the contents again.
 
 Usage: build_editor.py STOCK_HnWallpaperEditor.apk OUTPUT.apk
 """
+import re
 import shutil
 import struct
 import sys
@@ -18,6 +19,9 @@ from patchlib import ROOT, assemble, check_links, compile_java, disassemble, fre
 
 DEX = 'classes.dex'
 ANSWER = 'y7/c'          # Receives the answer of AiCompositionService
+STORES = ('com/hihonor/gallery/wallpaper', 'com/hihonor/theme', 'z2')     # Packages that write wallpaper files
+STORE_CALLS = 8
+COMPRESS = 'Landroid/graphics/Bitmap;->compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z'
 
 
 def correct_section(code):
@@ -30,11 +34,26 @@ def correct_section(code):
 ''' + first) + code[end:]
 
 
+def store_smooth(tree):
+    count = 0
+    for path in (path for package in STORES for path in (tree / package).rglob('*.smali')):
+        code, found = re.subn(r'invoke-virtual(/range)? (\{[^}]*\}), ' + re.escape(COMPRESS),
+                              lambda call: f'invoke-static{call[1] or ""} {call[2]}, Lcom/dada/wallpaper/Quality;->compress('
+                                           'Landroid/graphics/Bitmap;Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z',
+                              path.read_text())
+        if found:
+            path.write_text(code)
+            count += found
+    if count != STORE_CALLS:
+        raise RuntimeError(f'{count} store calls, expected {STORE_CALLS}')
+
+
 def patched_dex(stock, build):
     tree, added = build / 'smali', build / 'added.zip'
     disassemble(stock, DEX, tree)
     target = tree / f'{ANSWER}.smali'
     target.write_text(correct_section(target.read_text()))
+    store_smooth(tree)
     dex = compile_java(build, ROOT / 'editor')
     check_links(dex, [tree], build)
     with zipfile.ZipFile(added, 'w') as package:

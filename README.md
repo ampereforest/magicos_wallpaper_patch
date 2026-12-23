@@ -88,6 +88,31 @@ python3 build_editor.py STOCK_HnWallpaperEditor.apk HnWallpaperEditor.apk
 Replace `system/priv-app/HnWallpaperEditor/HnWallpaperEditor.apk` and delete its `oat` folder and `.apk.prof`. The file
 keeps Honor's signing block. Android accepts that for apps on the system partition only; it cannot be installed as an update.
 
+## Themed icons for every app
+
+With themed icons on, MagicOS draws its own apps in the wallpaper's colours. Other apps got their normal icon on a light
+plate. `build_icons.py` changes `framework-magic.jar` so that these icons are redrawn in the same palette. There is no
+list of apps and no drawing per app.
+
+- An app with a monochrome layer gets that layer in the palette's strong colour on the plate.
+- An icon that is a filled tile keeps its layout. Its usual edge colour becomes the plate, and everything that differs
+  from it becomes a mark. The scale follows the clearest 3 % of the icon, so a faint mark stays visible.
+- A free-standing logo is drawn smaller on the plate in the same way.
+- An icon with nothing to show keeps Honor's result. No icon can become blank.
+- Dark mode needs no extra code, because the colours come from the active palette.
+- The hourglass of Kids mode had a darker plate than all other icons. One colour in `CubeRes.hnp` was wrong; the script
+  corrects it.
+
+```bash
+python3 build_icons.py STOCK_framework-magic.jar STOCK_CubeRes.hnp out
+```
+
+Replace `system/framework/framework-magic.jar` and `system/magic/china/themes/CubeRes.hnp`. The jar is part of the boot
+class path: compile the boot image (`system/framework/arm64/boot*`) again with `dex2oat` on the phone, against exactly this
+jar. `icons/test/IconSheet.java` draws the icons of all installed apps on one sheet, without changing the system.
+
+Seen on the home screen in light and dark mode with Vulkan Caps Viewer, Remote Assistant and BakaSU.
+
 ## Install into a ROM image
 
 1. Replace `system/priv-app/HnThemeManager/HnThemeManager.apk`. Delete its `oat` folder and `.apk.prof`; both describe

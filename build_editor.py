@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Honor's wallpaper editor: screen-shaped pictures are shown whole, and wallpapers are stored without JPEG blocks.
+"""Honor's wallpaper editor: screen-shaped pictures are shown whole, wallpapers are stored without JPEG blocks, and the icon
+styles in the wallpaper's colours are shown as they really look.
 
 The editor asks an AI for the section to show, also for 1200x2670 pictures, and enlarged them off centre. Other pictures
 still go through the AI. Honor's signing block is kept: Android reads the certificate of apps on the system partition
@@ -8,14 +9,13 @@ without checking the contents again.
 Usage: build_editor.py STOCK_HnWallpaperEditor.apk OUTPUT.apk
 """
 import re
-import shutil
 import struct
 import sys
 import zipfile
 import zlib
 from pathlib import Path
 
-from patchlib import ROOT, assemble, check_links, compile_java, disassemble, fresh, method, replace_once
+from patchlib import ROOT, add, assemble, check_links, compile_java, disassemble, fresh, method, patch, replace_once
 
 DEX = 'classes.dex'
 ANSWER = 'y7/c'          # Receives the answer of AiCompositionService
@@ -48,18 +48,78 @@ def store_smooth(tree):
         raise RuntimeError(f'{count} store calls, expected {STORE_CALLS}')
 
 
+def live_icons(tree):
+    """The two icon styles with themed icons: selected, applied and shown as what they are (LiveIcons)."""
+    live = 'Lcom/dada/wallpaper/LiveIcons;'
+    context, title = 'Landroid/content/Context;', 'Ljava/lang/String;'
+    patch(tree / 'jc/d.smali', f'.method public static c({context})I', '    if-nez p0, :cond_18\n\n    return v0\n\n    :cond_18\n    return v1\n', f"""    if-nez p0, :cond_18
+
+    return v0
+
+    :cond_18
+    invoke-static {{v2, v1}}, {live}->colourType({context}I)I
+
+    move-result v1
+
+    return v1
+""")
+    # v2 is free from here on: keep the context for the call above.
+    patch(tree / 'jc/d.smali', f'.method public static c({context})I', f'    invoke-static {{p0}}, Lcom/facebook/imagepipeline/nativecode/b;->N({context})Z\n',
+          f'    move-object v2, p0\n\n    invoke-static {{p0}}, Lcom/facebook/imagepipeline/nativecode/b;->N({context})Z\n')
+    # Honor's icons of "Color" also come when the page opens, and after every change of colours.
+    header, loaded = '.method public final c(Ljava/lang/Object;)Ljava/lang/Object;', 'Lhd/c;->%s(IZ)Ljava/util/LinkedHashMap;\n\n    move-result-object %s\n'
+    glass = f'    invoke-static {{%s, v3}}, {live}->glass(Ljava/util/LinkedHashMap;{context})Ljava/util/LinkedHashMap;\n\n    move-result-object %s\n'
+    patch(tree / 'fd/j.smali', header, loaded % ('h', 'v2'), loaded % ('h', 'v2') + f'\n    iget-object v3, p0, Lfd/j;->d:{context}\n\n' + glass % ('v2', 'v2'))
+    patch(tree / 'fd/j.smali', header, loaded % ('i', 'p0'), loaded % ('i', 'p0') + '\n' + glass % ('p0', 'p0'))
+    switch = f'    const-string v0, "setThemedIconEnabled enable is "\n'
+    patch(tree / 'com/facebook/imagepipeline/nativecode/b.smali', f'.method public static U({context}Z)V', switch,
+          f'    invoke-static {{p0, p1}}, {live}->themed({context}Z)Z\n\n    move-result p1\n\n' + switch)
+    first = '    :cond_4\n    invoke-static {}, Li7/e;->v()Li7/e;\n'
+    patch(tree / 'com/hihonor/theme/feature/home/fragment/HomeEditViewModel.smali', f'.method public final v({context}', first,
+          first.replace('    invoke-static {}', f'    invoke-static {{p1}}, {live}->apply({context})V\n\n    invoke-static {{}}'))
+    icons = 'Ljava/util/LinkedHashMap;'
+    for header, call in ((f'.method public final declared-synchronized j(Ljava/io/File;I{title}Z){icons}',
+                          f'    invoke-virtual {{v0, p1, p2, p3, p4}}, Lhd/k;->e(Ljava/io/File;I{title}Z){icons}\n\n    move-result-object p1\n'),
+                         (f'.method public final declared-synchronized k(Ljava/io/File;I{title}Z){icons}',
+                          f'    invoke-virtual {{p4, p1, p2, p3}}, Lhd/k;->f(Ljava/io/File;I{title}){icons}\n\n    move-result-object p1\n')):
+        patch(tree / 'hd/c.smali', header, call, call + f"""
+    iget-object p2, p0, Lhd/c;->a:{context}
+
+    invoke-static {{p1, p2}}, {live}->replace({icons}{context}){icons}
+
+    move-result-object p1
+""")
+    patch(tree / 'hd/c.smali', f'.method public static g(Ljava/io/File;Z){title}', 'invoke-virtual {p0}, Ljava/io/File;->lastModified()J',
+          f'invoke-static {{p0}}, {live}->stamp(Ljava/io/File;)J')
+    bitmap = 'Landroid/graphics/Bitmap;'
+    patch(tree / 'bd/c.smali', '.method public final k(', f'invoke-static {{v0}}, Landroid/graphics/BitmapFactory;->decodeFile({title}){bitmap}',
+          f'invoke-static {{v0, p2}}, {live}->tile({title}Lpb/a;){bitmap}')
+    # Honor's list of glass styles decides which tiles come first and which are drawn on glass.
+    for name in ('ae/c', 'com/hihonor/gallery/wallpaper/b2', 'com/hihonor/theme/feature/dataManager/theme/b'):
+        path = tree / f'{name}.smali'
+        found = re.findall(r'(    const v\d+, 0x7f03004b\n\n    invoke-virtual \{[^}]*\}, Landroid/content/res/Resources;->getStringArray'
+                           r'\(I\)\[Ljava/lang/String;\n\n    move-result-object (\w+)\n)', path.read_text())
+        if len(found) != 1:
+            raise RuntimeError(f'{name}: {len(found)} lists of glass styles')
+        code, target = found[0]
+        path.write_text(replace_once(path.read_text(), code, code + f'''
+    invoke-static {{{target}}}, {live}->glassStyles([Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object {target}
+'''))
+
+
 def patched_dex(stock, build):
-    tree, added = build / 'smali', build / 'added.zip'
+    tree, second = build / 'smali', build / 'smali2'
     disassemble(stock, DEX, tree)
     target = tree / f'{ANSWER}.smali'
     target.write_text(correct_section(target.read_text()))
     store_smooth(tree)
+    live_icons(tree)
+    disassemble(stock, 'classes2.dex', second)
     dex = compile_java(build, ROOT / 'editor')
-    check_links(dex, [tree], build)
-    with zipfile.ZipFile(added, 'w') as package:
-        package.writestr(DEX, dex)
-    disassemble(added, DEX, build / 'new')
-    shutil.copytree(build / 'new', tree, dirs_exist_ok=True)
+    check_links(dex, [tree, second], build)
+    add(dex, tree, build)
     return assemble(tree, build / DEX)
 
 

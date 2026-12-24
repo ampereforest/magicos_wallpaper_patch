@@ -113,6 +113,41 @@ jar. `icons/test/IconSheet.java` draws the icons of all installed apps on one sh
 
 Seen on the home screen in light and dark mode with Vulkan Caps Viewer, Remote Assistant and BakaSU.
 
+## Icon styles in the wallpaper's colours
+
+Three styles draw every icon in the wallpaper's Material You palette:
+
+| Style | Symbols | Plate | Changes with light and dark mode | Changes with the wallpaper |
+|---|---|---|---|---|
+| `Glory (dynamic)` | dark in light mode, light in dark mode | solid | yes | yes |
+| `Transparent Light` | light | glass with a dark tint | no | yes |
+| `Transparent Dark` | dark | glass with a light tint | no | yes |
+
+The two glass styles use Honor's own glass, so `Transparency mode` (liquid or frosted) works with them. Honor's
+`Transparent Icon`, `Colorful Transparent Icon` and all other styles stay as they are.
+
+- `DadaPalette` reads the palette of the night or the day resources, whatever mode the phone is in. `DadaGlass` finds out
+  which style is in use: `transparent_config.xml` of the two styles has the extra entries `dynamic` and `light`.
+- The tint keeps symbols readable on wallpapers that have both bright and black parts: 32 % of the plate's colour for
+  `Transparent Light`, 45 % for `Transparent Dark`.
+- Both places where you choose a style show live icons in the present palette, also while another style is in use:
+  `Settings > Home screen & style > Icons`, and on the home screen pinch > `Wallpaper & style` > `Icons`.
+- Choosing one of the three styles turns themed icons on, another style turns them off.
+- The Calendar icon always shows its weekday and date. Before, they could be drawn in the colour of the plate.
+
+```bash
+python3 build_icon_styles.py STOCK_aa_transparency.hwt out
+python3 build_settings.py STOCK_HnThemeSetting.apk out/HnThemeSetting.apk
+python3 build_editor.py STOCK_HnWallpaperEditor.apk out/HnWallpaperEditor.apk
+python3 build_launcher.py STOCK_HnLauncher6.apk out/HnLauncher6.apk
+```
+
+Copy both `.hwt` files to `/product_h/region_comm/china/themes/`. They are made from the style file of your own phone and
+are not included here. The framework part comes from `build_icons.py`.
+
+Run `verify_app.sh` on the phone for each rebuilt app before you put it into an image. It asks Android's own verifier to
+check every class. An error it finds here would otherwise close the app the first time that page is opened.
+
 ## Install into a ROM image
 
 1. Replace `system/priv-app/HnThemeManager/HnThemeManager.apk`. Delete its `oat` folder and `.apk.prof`; both describe

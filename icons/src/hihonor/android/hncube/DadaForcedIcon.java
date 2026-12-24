@@ -27,7 +27,11 @@ public final class DadaForcedIcon {
         if (size <= 0 || drawable == null && bitmap == null) return null;
         try {
             Resources palette = CubeResources.getAdaptResource(resources, "forced");
-            return create(drawable, bitmap, size, palette.getColor(PLATE), palette.getColor(STRONG), palette.getColor(SOFT));
+            int plate = palette.getColor(PLATE), strong = palette.getColor(STRONG), soft = palette.getColor(SOFT);
+            Bitmap icon = create(drawable, bitmap, size, plate, strong, soft);
+            if (icon == null || !DadaGlass.active()) return icon;
+            int other = DadaGlass.opposite(plate);
+            return DadaGlass.thin(icon, create(drawable, bitmap, size, other, strong, soft), plate, other);
         } catch (RuntimeException | OutOfMemoryError error) {
             Log.w(TAG, "keeping the original icon: " + error);
             return null;

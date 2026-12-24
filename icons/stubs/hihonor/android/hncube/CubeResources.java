@@ -1,1 +1,1 @@
-package hihonor.android.hncube; public class CubeResources { public static android.content.res.Resources getAdaptResource(android.content.res.Resources r, String n) { return null; } }
+package hihonor.android.hncube; public class CubeResources { static int sStandardBgSize; public static android.content.res.Resources getCurrentAppResource() { return null; } static android.content.res.Resources dadaBuild(android.content.res.Resources r) { return null; } public static android.content.res.Resources getAdaptResource(android.content.res.Resources r, String n) { return null; } }

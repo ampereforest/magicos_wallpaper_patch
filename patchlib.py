@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 SDK = Path(os.environ['ANDROID_SDK'])
 BUILD_TOOLS = sorted((SDK / 'build-tools').iterdir())[-1]
 ANDROID_JAR = sorted((SDK / 'platforms').glob('android-*/android.jar'))[-1]
+IN_FRAMEWORK = ('Lcom/hihonor/android/graphics/material/', 'Lcom/hihonor/android/widget/ImageView;')   # In framework-magic.jar, not in the apps.
 ROOT_CLASSES = ('Ljava/lang/Object;', 'Ljava/lang/Enum;')
 INHERITED = ('<init>', 'clone', 'equals', 'getClass', 'hashCode', 'toString', 'name', 'ordinal', 'valueOf')
 SIGNATURE = re.compile(r'META-INF/(MANIFEST\.MF|[^/]+\.(RSA|SF|DSA|EC))|assets/dexopt/.*')
@@ -66,6 +67,21 @@ def replace_once(code, old, new):
     return code.replace(old, new)
 
 
+def patch(path, header, old, new):
+    """Replace one piece of one method in a smali file."""
+    code = path.read_text()
+    start, end = method(code, header)
+    path.write_text(code[:start] + replace_once(code[start:end], old, new) + code[end:])
+
+
+def add(dex, tree, build):
+    """Put new classes into the disassembled dex of an app."""
+    with zipfile.ZipFile(build / 'new.zip', 'w') as package:
+        package.writestr('classes.dex', dex)
+    disassemble(build / 'new.zip', 'classes.dex', build / 'new')
+    shutil.copytree(build / 'new', tree, dirs_exist_ok=True)
+
+
 def repack_and_sign(original, replacements, output, build):
     unsigned, aligned = build / 'unsigned.apk', build / 'aligned.apk'
     pending = dict(replacements)
@@ -110,6 +126,6 @@ def check_links(dex, trees, build):
     code = '\n'.join(path.read_text() for path in added.rglob('*.smali'))
     missing = sorted(f'{name}->{member}' for name, member in set(re.findall(r'(L[\w/$-]+;)->(\S+)', code)) if not has(name, member))
     missing += sorted(name for name in set(re.findall(r'L[\w/$-]+;', code))
-                      if name.startswith('Lcom/hihonor/') and name not in classes)
+                      if name.startswith('Lcom/hihonor/') and not name.startswith(IN_FRAMEWORK) and name not in classes)
     if missing:
         raise RuntimeError('Not in the app: ' + ', '.join(missing))

@@ -148,6 +148,55 @@ are not included here. The framework part comes from `build_icons.py`.
 Run `verify_app.sh` on the phone for each rebuilt app before you put it into an image. It asks Android's own verifier to
 check every class. An error it finds here would otherwise close the app the first time that page is opened.
 
+## Monet coloring system & MD3e system apps (`Settings > Home screen & style > Colors`)
+
+Honor hides Android's Material You (`Monet`) palette picker on MagicOS 11. `colors_rs/` and `monet_md3e/` add a full
+`Colors` page directly inside `Settings > Home screen & style`:
+
+- **Native Rust `SPEC_2026` Monet engine (`colors_rs/` -> `/system/lib64/libdada_colors.so`):** extracts wallpaper seed
+  colors in HCT/CAM16 and builds 11 palettes (wallpaper-derived schemes + Monochrome #11) with 16 KiB ELF alignment and
+  minimal `DT_NEEDED` (`libc`, `libdl`, `liblog`, `libm`).
+- **Live `Colors` picker (`monet_md3e/settings/`):** live side-by-side Wallpaper/Icon and Settings preview cards,
+  `Apply to system apps (BETA)` toggle (`Settings.Secure.dada_colors_system_apps`), authentic native MagicOS
+  `HnTransparencyRadioGroup` frosted glass pill when OFF, and Material Design 3 Expressive (`MD3e`) Connected Button
+  Group (`Colors | Settings`) when ON.
+- **Zero-delay MD3e Settings & `Home screen & style` theming (`SystemPalette`, `Md3eControls`, `Md3eIcons`,
+  `EditorPalette`, `EditorMd3eControls`, `EditorMd3eIcons`):**
+  - Synchronous `RecyclerView$Adapter` bind-time styling with zero scroll lag and zero per-frame allocations.
+  - Segmented tonal cards (`HnCardDrawable`), MD3e switches (`HwSwitch`), sliders (`HwSeekBar`), circular icon badges
+    (including `WLAN` and `Honor AI & YOYO` AI sparkle badge), and connected button groups (`Sound | Haptics` with
+    section-surface unselected pill, horizontal drag-follow, and damped spring bounce-back).
+  - Preserves `HnGradientBlurTopContainer` `extraHeight` bottom inset (zero top-card clipping across all sub-pages) and
+    suppresses Honor's white scroll blur scrim (`HnBlurController`) when MD3e is ON so headers match the active Monet
+    canvas seamlessly in Light, Dark, and Monochrome #11.
+- **Static Monet icon overlays (`monet_md3e/build_icon_overlays.py`):** generates `MagicOSDadaIconColors.apk`
+  (`androidhnext`) and `MagicOSDadaLauncherColors.apk` (`com.hihonor.android.launcher`) mapping two-tone icon plates and
+  calendar dates directly to `@android:color/system_accent*` (700 on 100 by day, 200 on `accent2_800` by night).
+
+```bash
+export ANDROID_NDK=/path/to/android-ndk
+./colors_rs/build_colors_rs.sh out/libdada_colors.so
+python3 monet_md3e/build_icon_overlays.py out
+```
+
+## Lock screen fingerprint background & Full-Screen AoD (`fp_background/`)
+
+Adds a `LOCK SCREEN FINGERPRINT BACKGROUND` section inside `Settings > Home screen & style > More customization`
+(`FpBackground.java`, `GlassCircle.java`) paired with `SystemUI` rendering (`FpGlass.java`):
+
+- 5 selectable circle sizes rendered using Honor's native QS glass blur (`125%` scale), spring touch bounce, and
+  `69 px` dynamic spacing above lock-screen shortcuts.
+- Clean 4/4 sleep-state behavior: circle stays hidden on standard fingerprint-only and black-clock AoD while remaining
+  aligned on Lock Screen and Full-Screen AoD.
+- `fp_background/patch_fullscreen_aod.py` fixes Full-Screen AoD tinting on `KeyguardFingerPrintView` so the fingerprint
+  glyph stays pure white (`-1`) instead of picking up wallpaper tint.
+
+## Lock screen 4-size glass clock & Magic Desktop Border (`clock/`, `desktop_border/`)
+
+- `clock/`: `LockClock.java`, `ClockMorph.java`, and `Digits.java` support 4 selectable glass clock sizes across
+  `SystemUI` and `HnLauncher6` with smooth lock-to-home morph transitions.
+- `desktop_border/`: `BorderButton.java` adds the `Magic Desktop Border` toggle inside `HnPCSystemUI.apk`.
+
 ## Install into a ROM image
 
 1. Replace `system/priv-app/HnThemeManager/HnThemeManager.apk`. Delete its `oat` folder and `.apk.prof`; both describe

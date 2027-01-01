@@ -160,6 +160,9 @@ Honor hides Android's Material You (`Monet`) palette picker on MagicOS 11. `colo
   `Apply to system apps (BETA)` toggle (`Settings.Secure.dada_colors_system_apps`), authentic native MagicOS
   `HnTransparencyRadioGroup` frosted glass pill when OFF, and Material Design 3 Expressive (`MD3e`) Connected Button
   Group (`Colors | Settings`) when ON.
+- **Palette tiles (`ColorsView.SwatchView`):** each palette is a 4:3 tile with its three main colours as overlapping
+  circles, the first one in front. A 5 px border shows the selection: quiet gray for the others, blue for the chosen one,
+  or the palette's accent while `Apply to system apps (BETA)` is on. The palettes themselves are unchanged.
 - **Zero-delay MD3e Settings & `Home screen & style` theming (`SystemPalette`, `Md3eControls`, `Md3eIcons`,
   `EditorPalette`, `EditorMd3eControls`, `EditorMd3eIcons`):**
   - Synchronous `RecyclerView$Adapter` bind-time styling with zero scroll lag and zero per-frame allocations.

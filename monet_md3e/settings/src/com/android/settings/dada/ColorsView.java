@@ -5,8 +5,6 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
@@ -34,6 +32,9 @@ import java.util.List;
  * - Strictly centered phone preview with coloroscolors.png corner radius & live wallpaper/icon style
  */
 final class ColorsView extends LinearLayout {
+    private static final int TILE_WIDTH = 96;                   // dp, 4:3
+    private static final int DEFAULT_ACCENT = 0xFF256FFF;       // the stock magic_accent
+
     private final SheetPager pager;
     private final HorizontalScrollView scroll;
     private final RadioGroup segmentedTabs;
@@ -151,7 +152,7 @@ final class ColorsView extends LinearLayout {
         scroll = new HorizontalScrollView(context);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
-        scroll.setPadding(dp(14), 0, dp(14), 0);
+        scroll.setPadding(dp(24), 0, dp(24), 0);
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
         pager.addView(scroll);
 
@@ -254,6 +255,7 @@ final class ColorsView extends LinearLayout {
         applyLabel.setTextColor(textColor);
         setBackgroundColor(pageSurface);
         mPreview.setTheme(theme, on);
+        themeSwatches();
         if (isAttachedToWindow()) {
             SystemPalette.applyWindowChrome(owner, pageSurface, sheetSurface, pageSurface);
             paintToolbar(owner.getWindow().getDecorView(), pageSurface);
@@ -478,16 +480,25 @@ final class ColorsView extends LinearLayout {
             final int pick = i;
             ColorsEngine.Palette palette = palettes.get(i);
             SwatchView swatch = new SwatchView(ctx, palette);
-            swatch.setChecked(i == mSelected);
+            swatch.setSelected(i == mSelected);
             swatch.setContentDescription(palette.isMonochrome() ? "Monochrome" : "Palette " + (i + 1));
             swatch.setOnClickListener(v -> select(pick));
             mSwatches.add(swatch);
-            mRowsContainer.addView(swatch, new LayoutParams(dp(80), dp(80)));
+            LayoutParams tile = new LayoutParams(dp(TILE_WIDTH), dp(TILE_WIDTH * 3 / 4));
+            tile.setMarginEnd(i < count - 1 ? dp(10) : 0);
+            mRowsContainer.addView(swatch, tile);
         }
+        themeSwatches();
         if (selectedIndex >= 0 && selectedIndex < count) {
             scroll.post(() -> scroll.scrollTo(mSwatches.get(selectedIndex).getLeft()
-                    - (scroll.getWidth() - dp(80)) / 2, 0));
+                    - (scroll.getWidth() - dp(TILE_WIDTH)) / 2, 0));
         }
+    }
+
+    private void themeSwatches() {
+        Context ctx = getContext();
+        int accent = toggle.isChecked() ? new SystemPalette(ctx).primary : DEFAULT_ACCENT;
+        for (SwatchView swatch : mSwatches) swatch.setTheme(isDark(ctx), accent);
     }
 
     private void select(int index) {
@@ -497,7 +508,7 @@ final class ColorsView extends LinearLayout {
         mSelected = index;
         mPreview.setPalette(chosen);
         for (int i = 0; i < mSwatches.size(); i++) {
-            mSwatches.get(i).setChecked(i == index);
+            mSwatches.get(i).setSelected(i == index);
         }
     }
 
@@ -510,80 +521,59 @@ final class ColorsView extends LinearLayout {
                 == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    /** Rounded square 3-sector multi-tone swatch matching phone preview corner proportion. */
+    /**
+     * 4:3 tile with the three main colors of a palette as overlapping circles, the first one in front (Phase 7.13).
+     * The border alone shows the selection: gray, or the accent of the page.
+     */
     private static final class SwatchView extends View {
-        private final ColorsEngine.Palette mPalette;
-        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint mRing = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path clip = new Path();
-        private final RectF mOval = new RectF();
-        private final float mDp;
-        private boolean mChecked;
+        private static final float BORDER_PX = 5f;
+        private static final float STEP = 0.6f;                 // each circle hides 40 % of the next one
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] colors;
+        private final float dp;
+        private int normal, accent, edge;
 
         SwatchView(Context context, ColorsEngine.Palette palette) {
             super(context);
-            mPalette = palette;
-            mDp = context.getResources().getDisplayMetrics().density;
-            mRing.setStyle(Paint.Style.STROKE);
-            mRing.setStrokeCap(Paint.Cap.ROUND);
-            mRing.setStrokeJoin(Paint.Join.ROUND);
+            colors = palette.swatch;
+            dp = context.getResources().getDisplayMetrics().density;
+            line.setStyle(Paint.Style.STROKE);
             setClickable(true);
             setFocusable(true);
         }
 
-        void setChecked(boolean checked) {
-            if (mChecked != checked) {
-                mChecked = checked;
-                setSelected(checked);
-                invalidate();
-            }
+        void setTheme(boolean dark, int accentColor) {
+            normal = dark ? 0xFF54545B : 0xFFC6C6CC;
+            edge = dark ? 0x33FFFFFF : 0x26000000;
+            accent = accentColor;
+            invalidate();
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName(RadioButton.class.getName());
+            info.setCheckable(true);
+            info.setChecked(isSelected());
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float cx = getWidth() * 0.5f;
-            float cy = getHeight() * 0.5f;
-            float outerR = Math.min(cx, cy) - 7f * mDp;
-            if (outerR <= 0f) return;
-            float innerR = mChecked ? outerR - 5f * mDp : outerR - 2.5f * mDp;
-            boolean dark = isDark(getContext());
-            mPaint.setStyle(Paint.Style.FILL);
-
-            // Crisp rounded square matching ColorOS Colors & revised phone preview proportion
-            float radius = outerR * 0.36f;
-            float innerRadius = Math.max(4f * mDp, radius - 3f * mDp);
-            mOval.set(cx - innerR, cy - innerR, cx + innerR, cy + innerR);
-            clip.rewind();
-            clip.addRoundRect(mOval, innerRadius, innerRadius, Path.Direction.CW);
-            int save = canvas.save();
-            canvas.clipPath(clip);
-            mPaint.setColor(mPalette.swatch[0]);
-            canvas.drawRect(mOval, mPaint);
-            mPaint.setColor(mPalette.swatch[1]);
-            canvas.drawRect(mOval.left, cy, cx, mOval.bottom, mPaint);
-            mPaint.setColor(mPalette.swatch[2]);
-            canvas.drawRect(cx, cy, mOval.right, mOval.bottom, mPaint);
-            canvas.restoreToCount(save);
-
-            if (mChecked) {
-                int ringColor = mPalette.isMonochrome()
-                        ? (dark ? 0xFFEAEAEA : 0xFF222222)
-                        : mPalette.swatch[3];
-                mRing.setColor(ringColor);
-                mRing.setStrokeWidth(2.4f * mDp);
-                canvas.drawRoundRect(cx - outerR, cy - outerR, cx + outerR, cy + outerR,
-                        radius, radius, mRing);
-
-                float badgeR = 10f * mDp;
-                mPaint.setColor(dark ? 0xFF1F1F23 : 0xFFFFFFFF);
-                canvas.drawCircle(cx, cy, badgeR, mPaint);
-
-                mRing.setColor(ringColor);
-                mRing.setStrokeWidth(2.2f * mDp);
-                canvas.drawLine(cx - 4.2f * mDp, cy + 0.2f * mDp, cx - 1.2f * mDp, cy + 3.4f * mDp, mRing);
-                canvas.drawLine(cx - 1.2f * mDp, cy + 3.4f * mDp, cx + 4.6f * mDp, cy - 3.2f * mDp, mRing);
+            float w = getWidth(), h = getHeight(), r = 16f * dp;
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float half = BORDER_PX / 2;
+            for (int i = 2; i >= 0; i--) {
+                float x = w / 2 + (i - 1) * STEP * 2 * r * (rtl ? -1 : 1);
+                fill.setColor(colors[i]);
+                canvas.drawCircle(x, h / 2, r, fill);
+                line.setColor(edge);                            // keeps near-white and near-black circles apart
+                line.setStrokeWidth(2f);
+                canvas.drawCircle(x, h / 2, r - 1f, line);
             }
+            line.setColor(isSelected() ? accent : normal);
+            line.setStrokeWidth(BORDER_PX);
+            canvas.drawRoundRect(half, half, w - half, h - half, 18f * dp - half, 18f * dp - half, line);
         }
     }
 }

@@ -1,65 +1,47 @@
 package com.dada.clock;
 
 import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
-import android.animation.TimeInterpolator;
-import android.animation.ValueAnimator;
 import android.appwidget.AppWidgetHostView;
+import android.content.ContentResolver;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.os.AsyncTask;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.PathInterpolator;
 import android.widget.TextView;
 
-import java.util.ArrayList;
+import com.hihonor.android.launcher.Launcher;
+import com.hihonor.android.launcher.Workspace;
+
 import java.util.List;
 
 /**
- * Unlocking lets the lock screen's clock become the clock widget: the widget starts with its digits exactly where the lock
- * screen's digits were and glides to its place. Without such a widget on the page the stock animation is unchanged.
+ * Unlocking lets the lock screen's clock become the clock widget: the widget's digits start solid exactly where the lock
+ * screen's digits are and change their place, size and shape. Without such a widget on the page the stock animation is unchanged.
  */
-public final class ClockMorph extends AnimatorListenerAdapter implements ValueAnimator.AnimatorUpdateListener {
+public final class ClockMorph {
     private static final int DURATION_MS = 480;
-    private static final float APPEARED = 0.2f;         // The lock screen's own clock fades out in this part.
     private static final float OTHERS_START = 0.45f;    // Date and weather follow.
-    private static final int NEVER_STARTED_MS = 3000;
-    private static final TimeInterpolator GLIDE = new PathInterpolator(0.3f, 0f, 0.1f, 1f);
+    /** For SystemUI: "1" while the page has a clock that can take over the lock screen's digits. */
+    private static final String HOME = "dada_home_clock";
+    private static String written;
 
-    private final View widget;
-    private final List<View> others = new ArrayList<>();
-    private final float scale;
-    private final float shiftX;
-    private final float shiftY;
-    private final int layerType;
-    private boolean started;
-
-    private ClockMorph(View widget, TextView time, Rect from, Rect to) {
-        this.widget = widget;
-        int[] place = new int[2];
-        widget.getLocationOnScreen(place);
-        scale = (float) from.height() / to.height();
-        shiftX = from.exactCenterX() - place[0] - scale * (to.exactCenterX() - place[0]);
-        shiftY = from.exactCenterY() - place[1] - scale * (to.exactCenterY() - place[1]);
-        layerType = widget.getLayerType();
-        for (View inner = time; inner != widget; inner = (View) inner.getParent()) {
-            ViewGroup parent = (ViewGroup) inner.getParent();
-            for (int i = 0; i < parent.getChildCount(); i++) if (parent.getChildAt(i) != inner) others.add(parent.getChildAt(i));
-        }
-    }
+    private ClockMorph() {}
 
     /** Called by CircularUnlockAnimationManager.playAnimation(); takes the widget out of the stock animation's list. */
     public static void prepare(List<View> views, AnimatorSet unlock) {
         try {
             for (View view : views) {
-                if (!(view instanceof AppWidgetHostView)) continue;
-                ClockMorph morph = create(view);
-                if (morph == null) continue;
+                Rect from = clockFrom(view);
+                if (from == null) continue;
+                TallClock clock = TallClock.forUnlock((AppWidgetHostView) view);
+                if (!clock.ready()) return;
+                Animator morph = clock.fromLockScreen(from, DURATION_MS, OTHERS_START);
                 views.remove(view);
-                unlock.play(morph.start());
+                unlock.play(morph);
                 return;
             }
         } catch (RuntimeException error) {
@@ -67,83 +49,50 @@ public final class ClockMorph extends AnimatorListenerAdapter implements ValueAn
         }
     }
 
-    private static ClockMorph create(View widget) {
-        TextView[] time = new TextView[1];
-        Digits.eachText(widget, text -> {
-            boolean clock = text.getText().toString().trim().matches("\\d{1,2}\\D{1,3}\\d{2}");
-            if (clock && (time[0] == null || text.getTextSize() > time[0].getTextSize())) time[0] = text;
-        });
-        if (time[0] == null) return null;
+    /** Called by CircularUnlockAnimationManager.onPause(): the page that the next unlock comes back to. */
+    public static void leaving(Launcher launcher, boolean enabled) {
+        Handover.listen(launcher.getContentResolver());
+        String value = enabled && hasClock(launcher) ? "1" : "0";
+        if (value.equals(written)) return;
+        written = value;
+        ContentResolver resolver = launcher.getContentResolver();
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> Settings.Global.putString(resolver, HOME, value));
+    }
+
+    private static boolean hasClock(Launcher launcher) {
+        try {
+            Workspace workspace = launcher.getWorkspace();
+            ViewGroup page = workspace.getScreenByIndex(workspace.getCurrentScreen()).getShortcutsAndWidgets();
+            for (int i = 0; i < page.getChildCount(); i++) if (clockFrom(page.getChildAt(i)) != null) return true;
+        } catch (RuntimeException error) {
+            Log.w("ClockMorph", "no page", error);
+        }
+        return false;
+    }
+
+    /** The lock screen's digits, if this view is a clock that they can turn into. */
+    private static Rect clockFrom(View view) {
+        if (!(view instanceof AppWidgetHostView) || TallClock.timeOf(view) == null) return null;
+        Rect digits = lockDigits(view);
+        return digits == null || !inOneRow(digits) ? null : digits;
+    }
+
+    /** Where SystemUI drew them, if that was on this screen. */
+    private static Rect lockDigits(View widget) {
         String setting = Settings.Global.getString(widget.getContext().getContentResolver(), Digits.SETTING);
         String[] numbers = setting == null ? new String[0] : setting.split(" ");
-        Rect to = Digits.onScreen(time[0]);
-        if (numbers.length != 6 || to == null) return null;
+        if (numbers.length != 6) return null;
         int[] value = new int[6];
         for (int i = 0; i < 6; i++) value[i] = Integer.parseInt(numbers[i]);
         Point screen = new Point();
         widget.getDisplay().getRealSize(screen);
-        Rect from = new Rect(value[0], value[1], value[2], value[3]);
-        if (from.isEmpty() || screen.x != value[4] || screen.y != value[5]
-                || !new Rect(0, 0, screen.x, screen.y).contains(from) || !similar(from, to)) return null;
-        return new ClockMorph(widget, time[0], from, to);
+        Rect digits = new Rect(value[0], value[1], value[2], value[3]);
+        boolean fits = screen.x == value[4] && screen.y == value[5] && new Rect(0, 0, screen.x, screen.y).contains(digits);
+        return digits.isEmpty() || !fits ? null : digits;
     }
 
-    /** A lock clock with its digits in two rows cannot turn into a widget with one. */
-    private static boolean similar(Rect from, Rect to) {
-        float shape = (float) from.width() / from.height() * to.height() / to.width();
-        float size = (float) from.height() / to.height();
-        return shape > 0.6f && shape < 1.6f && size > 0.4f && size < 3f;
-    }
-
-    private Animator start() {
-        widget.setPivotX(0);
-        widget.setPivotY(0);
-        widget.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        show(0);
-        ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration(DURATION_MS);
-        animator.setInterpolator(null);     // Linear: position and transparency have their own curves.
-        animator.addUpdateListener(this);
-        animator.addListener(this);
-        widget.postDelayed(() -> {
-            if (!started) restore();
-        }, NEVER_STARTED_MS);
-        return animator;
-    }
-
-    @Override
-    public void onAnimationUpdate(ValueAnimator animator) {
-        show(animator.getAnimatedFraction());
-    }
-
-    @Override
-    public void onAnimationStart(Animator animator) {
-        started = true;
-    }
-
-    @Override
-    public void onAnimationEnd(Animator animator) {
-        restore();
-    }
-
-    private void show(float time) {
-        float left = 1 - GLIDE.getInterpolation(time);
-        widget.setTranslationX(shiftX * left);
-        widget.setTranslationY(shiftY * left);
-        widget.setScaleX(1 + (scale - 1) * left);
-        widget.setScaleY(1 + (scale - 1) * left);
-        widget.setAlpha(Math.min(1, time / APPEARED));
-        float follow = Math.max(0, Math.min(1, (time - OTHERS_START) / (1 - OTHERS_START)));
-        for (View other : others) other.setAlpha(follow);
-    }
-
-    private void restore() {
-        widget.setTranslationX(0);
-        widget.setTranslationY(0);
-        widget.setScaleX(1);
-        widget.setScaleY(1);
-        widget.setAlpha(1);
-        widget.resetPivot();
-        widget.setLayerType(layerType, null);
-        for (View other : others) other.setAlpha(1);
+    /** The font's tallest shape in one row is a little less wide than high. Digits in two rows cannot turn into one. */
+    private static boolean inOneRow(Rect digits) {
+        return digits.width() > 0.65f * digits.height();
     }
 }

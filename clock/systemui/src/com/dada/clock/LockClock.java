@@ -14,6 +14,7 @@ public final class LockClock implements Runnable {
     private static final int SETTLED_MS = 600;
     private static LockClock waiting;
     private static String written;
+    private static WeakReference<View> latest = new WeakReference<>(null);
 
     private final WeakReference<View> clock;
 
@@ -23,9 +24,20 @@ public final class LockClock implements Runnable {
 
     /** Called on the main thread by ClockViewLayout.refreshClockTime(). */
     public static void changed(View clock) {
+        if (latest.get() == null) KeepClock.listen(clock.getContext().getApplicationContext());
+        if (latest.get() != clock) latest = new WeakReference<>(clock);
         if (waiting != null || !clock.isShown()) return;
         waiting = new LockClock(clock);
         clock.postDelayed(waiting, SETTLED_MS);
+    }
+
+    /** The clock on the lock screen, or null before it has shown a time. */
+    static View view() {
+        return latest.get();
+    }
+
+    static boolean isTime(CharSequence text) {
+        return text.toString().matches("\\d{1,2}(\\D{1,3}\\d{2})?");
     }
 
     @Override
@@ -35,7 +47,7 @@ public final class LockClock implements Runnable {
         if (view == null || !atRest(view)) return;
         Rect digits = new Rect();
         Digits.eachText(view, text -> {
-            Rect ink = text.getText().toString().matches("\\d{1,2}(\\D{1,3}\\d{2})?") ? Digits.onScreen(text) : null;
+            Rect ink = isTime(text.getText()) ? Digits.onScreen(text) : null;
             if (ink != null) digits.union(ink);
         });
         Context context = view.getContext();

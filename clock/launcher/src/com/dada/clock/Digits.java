@@ -25,6 +25,11 @@ final class Digits {
 
     /** The ink of the text without its paddings, or null before the first layout. */
     static Rect onScreen(TextView text) {
+        return onScreen(text, 1);
+    }
+
+    /** The same for a text that is drawn in this scale. */
+    static Rect onScreen(TextView text, float scale) {
         Layout layout = text.getLayout();
         if (layout == null || layout.getLineCount() != 1) return null;
         Rect ink = new Rect();
@@ -33,8 +38,10 @@ final class Digits {
         int[] place = new int[2];
         text.getLocationOnScreen(place);
         // One-line texts can have a layout a million pixels wide, which the scroll position makes up for.
-        ink.offset(place[0] + text.getTotalPaddingLeft() - text.getScrollX() + Math.round(layout.getLineLeft(0)),
-                place[1] + text.getTotalPaddingTop() - text.getScrollY() + layout.getLineBaseline(0));
+        ink.offset(text.getTotalPaddingLeft() - text.getScrollX() + Math.round(layout.getLineLeft(0)),
+                text.getTotalPaddingTop() - text.getScrollY() + layout.getLineBaseline(0));
+        ink.set(Math.round(ink.left * scale), Math.round(ink.top * scale), Math.round(ink.right * scale), Math.round(ink.bottom * scale));
+        ink.offset(place[0], place[1]);
         return ink.isEmpty() ? null : ink;
     }
 }

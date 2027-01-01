@@ -196,8 +196,19 @@ Adds a `LOCK SCREEN FINGERPRINT BACKGROUND` section inside `Settings > Home scre
 
 ## Lock screen 4-size glass clock & Magic Desktop Border (`clock/`, `desktop_border/`)
 
-- `clock/`: `LockClock.java`, `ClockMorph.java`, and `Digits.java` support 4 selectable glass clock sizes across
-  `SystemUI` and `HnLauncher6` with smooth lock-to-home morph transitions.
+- `clock/`: 4 selectable glass clock sizes across `SystemUI` and `HnLauncher6`. When the phone unlocks, the lock screen's
+  clock turns into the home screen's clock in one movement:
+  - `KeepClock.java` (SystemUI) keeps the digits solid while everything around them fades with the finger. The lock
+    screen's window stays until the launcher has drawn the same digits at the same place, 350 ms at most.
+  - `ClockMorph.java`, `Handover.java` and `TallClock.java` (launcher) start from those digits and move them to the home
+    clock's size and place.
+  - Both sides only send each other a notification at an unlock. There is no polling and no service.
+  - Calls to add: `KeepClock.alpha`, `scale` and `visibility` at the start of `HwKeyguardBottomArea.setAnimaAlpha` and
+    `setAnimaScale` and of `NotificationShadeWindowView.setVisibility`; `KeepClock.going` at the start of
+    `HwStatusBarKeyguardViewManager.startPreHideAnimation` and `hide`; `ClockMorph.leaving` in
+    `CircularUnlockAnimationManager.onPause`.
+  - With a PIN the lock screen's digits fade as before and the home clock fades in softly.
+  - `stubs/` holds signatures only, to compile against.
 - `desktop_border/`: `BorderButton.java` adds the `Magic Desktop Border` toggle inside `HnPCSystemUI.apk`.
 
 ## Install into a ROM image

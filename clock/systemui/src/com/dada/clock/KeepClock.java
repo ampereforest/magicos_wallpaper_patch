@@ -36,10 +36,11 @@ public final class KeepClock {
     /** With a PIN the swipe fades the digits away as well: then the launcher lets them come back softly. */
     private static final Uri FADED = Settings.Global.getUriFor("dada_clock_faded");
     private static final Uri SOLID = Settings.Global.getUriFor("dada_clock_solid");
-    private static final int LIMIT_MS = 350;
+    private static final int LIMIT_MS = 450;
     private static final float JUMP = 0.5f;
     private static final int LEAVE_MS = 700;
     private static final int GOING_MS = 1500;
+    private static final float MIN_SOLID_ALPHA = 0.05f;
     private static KeepClock kept;
     private static boolean decided;     // For this movement of the finger.
     private static boolean passing;
@@ -79,9 +80,13 @@ public final class KeepClock {
             return true;
         }
         if (!decided) {
-            decided = true;
             if (kept == null) kept = create(area);
-            if (faded != (kept == null && locked(area))) tell(area, !faded);
+            if (kept != null) {
+                decided = true;
+                if (faded) tell(area, false);
+            } else if (faded != locked(area)) {
+                tell(area, !faded);
+            }
         }
         if (kept == null) return false;
         kept.moved = moved;
@@ -120,11 +125,12 @@ public final class KeepClock {
         view.getContext().getContentResolver().notifyChange(gone ? FADED : SOLID, null);
     }
 
-    /** The phone counts as unlocked without a movement of the finger, for example by fingerprint. The digits are still solid. */
+    /** The phone counts as unlocked without a movement of the finger, for example by fingerprint or fast flick. */
     public static void going() {
         View clock = LockClock.view();
-        if (kept == null && solid(clock)) kept = create(area(clock));
-        if (Log.isLoggable("KeepClock", Log.DEBUG)) Log.d("KeepClock", "going, kept " + (kept != null) + ", solid " + solid(clock));
+        boolean isSolid = solid(clock);
+        if (kept == null && isSolid) kept = create(area(clock));
+        if (Log.isLoggable("KeepClock", Log.DEBUG)) Log.d("KeepClock", "going, kept " + (kept != null) + ", solid " + isSolid);
         if (kept != null && kept.window == null) {
             kept.area.removeCallbacks(kept.left);
             kept.area.postDelayed(kept.left, GOING_MS);
@@ -133,12 +139,15 @@ public final class KeepClock {
 
     private static boolean solid(View clock) {
         if (clock == null || !clock.isShown()) return false;
-        for (ViewParent view = clock.getParent(); view instanceof View; view = view.getParent()) if (((View) view).getAlpha() < 1) return false;
-        return clock.getAlpha() == 1;
+        for (ViewParent view = clock.getParent(); view instanceof View; view = view.getParent()) {
+            if (((View) view).getAlpha() <= MIN_SOLID_ALPHA) return false;
+        }
+        return clock.getAlpha() > MIN_SOLID_ALPHA;
     }
 
     /** HwKeyguardBottomArea, the lock screen's whole lower layer. */
     private static ViewGroup area(View clock) {
+        if (clock == null) return null;
         for (ViewParent view = clock.getParent(); view instanceof ViewGroup; view = view.getParent()) {
             if (view.getClass().getName().endsWith(".HwKeyguardBottomArea")) return (ViewGroup) view;
         }
@@ -146,15 +155,35 @@ public final class KeepClock {
     }
 
     private static KeepClock create(ViewGroup area) {
-        if (area == null) return null;
+        if (area == null) {
+            dbg("create: area=null");
+            return null;
+        }
         View clock = LockClock.view();
         Context context = area.getContext();
-        if (clock == null || !clock.isShown() || !"1".equals(Settings.Global.getString(context.getContentResolver(), HOME))) return null;
-        if (context.getSystemService(KeyguardManager.class).isDeviceLocked() || !SystemUiUtil.isLauncherTop(context)) return null;
+        String home = Settings.Global.getString(context.getContentResolver(), HOME);
+        if (clock == null || !clock.isShown() || !"1".equals(home)) {
+            dbg("create: clock=" + (clock != null) + " shown=" + (clock != null && clock.isShown()) + " home=" + home);
+            return null;
+        }
+        boolean locked = context.getSystemService(KeyguardManager.class).isDeviceLocked();
+        boolean top = SystemUiUtil.isLauncherTop(context);
+        if (locked || !top) {
+            dbg("create: locked=" + locked + " launcherTop=" + top);
+            return null;
+        }
         KeepClock keep = new KeepClock(area);
-        if (!keep.collect(clock)) return null;
+        if (!keep.collect(clock)) {
+            dbg("create: collect=false");
+            return null;
+        }
         area.getViewTreeObserver().addOnPreDrawListener(keep.drawing);
+        dbg("create: OK holders=" + keep.holders.size() + " others=" + keep.others.size());
         return keep;
+    }
+
+    private static void dbg(String msg) {
+        if (Log.isLoggable("KeepClock", Log.DEBUG)) Log.d("KeepClock", msg);
     }
 
     /** Everything beside the digits, up to the lock screen's whole lower layer. */
@@ -183,7 +212,7 @@ public final class KeepClock {
         for (ViewParent view = area.getParent(); view instanceof View && view.getParent() instanceof View; view = view.getParent()) path.add((View) view);
         for (View view : path) {
             holders.add(view);
-            solid.add(view.getAlpha());
+            solid.add(1f);
         }
         return true;
     }

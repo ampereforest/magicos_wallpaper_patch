@@ -210,7 +210,10 @@ Adds a `LOCK SCREEN FINGERPRINT BACKGROUND` section inside `Settings > Home scre
   - Calls to add: `KeepClock.alpha`, `scale` and `visibility` at the start of `HwKeyguardBottomArea.setAnimaAlpha` and
     `setAnimaScale` and of `NotificationShadeWindowView.setVisibility`; `KeepClock.going` at the start of
     `HwStatusBarKeyguardViewManager.startPreHideAnimation` and `hide`; `ClockMorph.leaving` in
-    `CircularUnlockAnimationManager.onPause`.
+    `CircularUnlockAnimationManager.onPause`; `ClockMorph.waitTime` in place of the 50 ms in
+    `UnlockLauncherAnimationRunner.onCreateAnimation`.
+  - The clock and the icons are one animation that holds until the lock screen's window is gone, so both start on the same
+    frame.
   - With a PIN the lock screen's digits fade as before and the home clock fades in softly.
   - `stubs/` holds signatures only, to compile against.
 - `desktop_border/`: `BorderButton.java` adds the `Magic Desktop Border` toggle inside `HnPCSystemUI.apk`.

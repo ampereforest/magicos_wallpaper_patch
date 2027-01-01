@@ -23,11 +23,12 @@ import java.util.List;
  * screen's digits are and change their place, size and shape. Without such a widget on the page the stock animation is unchanged.
  */
 public final class ClockMorph {
-    private static final int DURATION_MS = 480;
+    private static final int DURATION_MS = 400;
     private static final float OTHERS_START = 0.45f;    // Date and weather follow.
     /** For SystemUI: "1" while the page has a clock that can take over the lock screen's digits. */
     private static final String HOME = "dada_home_clock";
     private static String written;
+    private static final int STOCK_WAIT_MS = 50;
 
     private ClockMorph() {}
 
@@ -39,7 +40,7 @@ public final class ClockMorph {
                 if (from == null) continue;
                 TallClock clock = TallClock.forUnlock((AppWidgetHostView) view);
                 if (!clock.ready()) return;
-                Animator morph = clock.fromLockScreen(from, lockClock(view), DURATION_MS, OTHERS_START);
+                Animator morph = clock.fromLockScreen(from, lockClock(view), unlock, DURATION_MS, OTHERS_START);
                 views.remove(view);
                 unlock.play(morph);
                 return;
@@ -47,6 +48,11 @@ public final class ClockMorph {
         } catch (RuntimeException error) {
             Log.w("ClockMorph", "stock animation", error);
         }
+    }
+
+    /** The stock wait before the unlock animation is made. With a clock the lock screen's window stays anyway: that time is for the handover. */
+    public static long waitTime() {
+        return "1".equals(written) && !Handover.isFaded() ? 0 : STOCK_WAIT_MS;
     }
 
     /** Called by CircularUnlockAnimationManager.onPause(): the page that the next unlock comes back to. */

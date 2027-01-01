@@ -1,5 +1,6 @@
 package com.dada.clock;
 
+import android.animation.AnimatorSet;
 import android.content.ContentResolver;
 import android.database.ContentObserver;
 import android.net.Uri;
@@ -7,16 +8,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
-import android.view.animation.AnimationUtils;
 
 /**
- * The lock screen's window stays until the digits here are on the screen, and the digits here move once it is gone. Both sides
- * only send a notification for an address that has no value.
+ * The lock screen's window stays until the digits here are on the screen. The whole unlock animation waits for that moment, so
+ * the digits and the icons move from the same frame on. Both sides only send a notification for an address that has no value.
  */
 final class Handover extends ContentObserver {
     private static final Uri READY = Settings.Global.getUriFor("dada_clock_ready");
     private static final Uri GONE = Settings.Global.getUriFor("dada_clock_gone");
-    static final int LIMIT_MS = 200;
+    private static final int LIMIT_MS = 200;
     private static final int SHOWN_MS = 33;
     private static final Uri FADED = Settings.Global.getUriFor("dada_clock_faded");
     private static final Uri SOLID = Settings.Global.getUriFor("dada_clock_solid");
@@ -24,14 +24,15 @@ final class Handover extends ContentObserver {
     private static boolean faded;
 
     private final View view;
+    private final AnimatorSet unlock;
     private final ContentResolver resolver;
-    private long first;
-    private long start;
-    private boolean gone;
+    private final Runnable limit = this::go;
+    private boolean waiting;
 
-    Handover(View view) {
+    Handover(View view, AnimatorSet unlock) {
         super(new Handler(Looper.getMainLooper()));
         this.view = view;
+        this.unlock = unlock;
         resolver = view.getContext().getContentResolver();
         resolver.registerContentObserver(GONE, false, this);
     }
@@ -49,6 +50,10 @@ final class Handover extends ContentObserver {
         resolver.registerContentObserver(SOLID, false, listener);
     }
 
+    static boolean isFaded() {
+        return faded;
+    }
+
     /** True when the digits are not on the lock screen any more. Asked once for each unlock. */
     static boolean takeFaded() {
         boolean was = faded;
@@ -58,24 +63,28 @@ final class Handover extends ContentObserver {
 
     /** With the animation's first frame. The window manager shows this window a moment after its first frame: without the wait one black frame could appear. */
     void begin() {
+        waiting = true;
+        unlock.pause();
+        view.postDelayed(limit, LIMIT_MS);
         view.getViewTreeObserver().registerFrameCommitCallback(() -> view.postDelayed(() -> resolver.notifyChange(READY, null), SHOWN_MS));
         view.invalidate();
     }
 
     @Override
     public void onChange(boolean self) {
-        gone = true;
+        go();
     }
 
-    /** How far a movement of this length is, 0 to 1. */
-    float part(int duration) {
-        long now = AnimationUtils.currentAnimationTimeMillis();
-        if (first == 0) first = now;
-        if (start == 0 && (gone || now - first > LIMIT_MS)) start = now;
-        return start == 0 ? 0 : Math.min(1, (float) (now - start) / duration);
+    private void go() {
+        if (!waiting) return;
+        waiting = false;
+        view.removeCallbacks(limit);
+        unlock.resume();
     }
 
     void end() {
+        waiting = false;
+        view.removeCallbacks(limit);
         resolver.unregisterContentObserver(this);
     }
 }

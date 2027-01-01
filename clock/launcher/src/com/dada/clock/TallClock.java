@@ -2,6 +2,7 @@ package com.dada.clock;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
@@ -58,6 +59,8 @@ public final class TallClock extends ViewGroup implements TextWatcher {
     private static final int SPACE_DP = 4;
     private static final int EDGE_ROOM = 8;     // The edge light and the lens reach a little over the digits.
     private static final TimeInterpolator GLIDE = new PathInterpolator(0.3f, 0f, 0.1f, 1f);
+    /** From the lock screen: moves with the icons from the first frame on and does not creep at the end. */
+    private static final TimeInterpolator UNLOCK = new PathInterpolator(0.22f, 0.3f, 0.4f, 1f);
     private static TallDigits digits;
 
     /** Where the digits are. */
@@ -293,7 +296,7 @@ public final class TallClock extends ViewGroup implements TextWatcher {
     }
 
     /** The digits come from this place on the screen; date and weather follow. */
-    Animator fromLockScreen(Rect lockDigits, String[] lock, int duration, float othersStart) {
+    Animator fromLockScreen(Rect lockDigits, String[] lock, AnimatorSet all, int duration, float othersStart) {
         if (lock.length == 8) digits.setLockWeight(lock[7], Integer.parseInt(lock[6]));
         int[] place = new int[2];
         getLocationOnScreen(place);
@@ -301,12 +304,12 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         from.offset(-place[0], -place[1]);
         Shape start = fit(from, 1);
         RectF stock = size == STOCK ? stockInk() : null;
-        ValueAnimator unlock = ValueAnimator.ofFloat(0, 1).setDuration(duration + Handover.LIMIT_MS);
+        ValueAnimator unlock = ValueAnimator.ofFloat(0, 1).setDuration(duration);
         unlock.setInterpolator(null);
         boolean faded = Handover.takeFaded();
         Consumer<Float> show = at -> {
             if (faded) digitsAlpha = clamp(at / FADE_IN);
-            float way = GLIDE.getInterpolation(at);
+            float way = UNLOCK.getInterpolation(at);
             shown = start.to(stock == null ? target : fit(stock, 0), way);
             ownPart = stock == null ? 0 : clamp((at - OWN_START) / (OWN_END - OWN_START));
             lockPart = 1 - way;
@@ -321,8 +324,8 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         host.setAlpha(1);       // The launcher has just made everything on the page invisible.
         animator = unlock;
         show.accept(0f);
-        Handover handover = new Handover(this);
-        unlock.addUpdateListener(animation -> show.accept(handover.part(duration)));
+        Handover handover = new Handover(this, all);
+        unlock.addUpdateListener(animation -> show.accept(animation.getAnimatedFraction()));
         unlock.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {

@@ -202,6 +202,10 @@ Adds a `LOCK SCREEN FINGERPRINT BACKGROUND` section inside `Settings > Home scre
     screen's window stays until the launcher has drawn the same digits at the same place, 350 ms at most.
   - `ClockMorph.java`, `Handover.java` and `TallClock.java` (launcher) start from those digits and move them to the home
     clock's size and place.
+  - `LockClock.java` measures the digits as they are really drawn, and `TallDigits.java` starts with that same weight.
+    Each picture is measured once per font and size.
+  - The glass material scales its edge, lens and light by the view's bounds, so the bounds only grow during the movement.
+    Smaller bounds at the end would light the digits anew.
   - Both sides only send each other a notification at an unlock. There is no polling and no service.
   - Calls to add: `KeepClock.alpha`, `scale` and `visibility` at the start of `HwKeyguardBottomArea.setAnimaAlpha` and
     `setAnimaScale` and of `NotificationShadeWindowView.setVisibility`; `KeepClock.going` at the start of

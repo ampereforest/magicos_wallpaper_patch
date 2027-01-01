@@ -12,6 +12,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -42,6 +43,8 @@ public final class TallClock extends ViewGroup implements TextWatcher {
     private static final float CROSSFADE = 0.3f;
     private static final float LINE_START = 0.5f;
     private static final float FADE_IN = 0.4f;     // After a PIN, when the lock screen's digits are gone already.
+    private static final float OWN_START = 0.15f;   // The widget's own font comes while the digits still move.
+    private static final float OWN_END = 0.55f;
     private static final int GLASS_MS = 260;
     private static final float GLASS_COPY = 0.45f;
     private static final int NEVER_STARTED_MS = 3000;
@@ -88,6 +91,8 @@ public final class TallClock extends ViewGroup implements TextWatcher {
     private float presence = 1;     // 0: only the widget's own content is visible, 1: only this view.
     private float digitsAlpha = 1;
     private float lineAlpha = 1;
+    private float ownPart;          // Size 1, 1: the digits have the widget's own font already.
+    private float lockPart;         // 1: the digits are as light as on the lock screen, 0: as here.
     private ValueAnimator animator;
     private GlassDigits glassDigits;        // Not null while the user wants transparent digits.
     private float glass;                    // 0: solid digits, 1: only glass.
@@ -205,8 +210,20 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         }
     }
 
-    /** Where the glass digits can be on the way from one place to the other: a change of its bounds in every frame would be slow. */
+    /**
+     * Where the glass digits can be on the way from one place to the other. The material's edge, lens and light are as large as
+     * these bounds make them, so the bounds only grow: smaller ones at the end of a movement would light the digits anew.
+     */
     private void placeGlass(Shape start, Shape end) {
+        if (glassDigits == null || start == null || end == null) return;
+        Rect place = bounds(start);
+        place.union(bounds(end));
+        place.union(glassDigits.getLeft(), glassDigits.getTop(), glassDigits.getRight(), glassDigits.getBottom());
+        glassDigits.place(place);
+    }
+
+    /** The same from the lock screen. What the digits needed before does not count any more. */
+    private void placeGlassAnew(Shape start, Shape end) {
         if (glassDigits == null || start == null || end == null) return;
         Rect place = bounds(start);
         place.union(bounds(end));
@@ -241,7 +258,7 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         if (!canvas.isHardwareAccelerated() && GlassPath.isLight(ink()) && GlassPaint.draw(canvas, this, outline())) return;
         paint.setColor(ink());
         if (!canvas.isHardwareAccelerated()) paint.setAlpha(Math.round(paint.getAlpha() * GLASS_COPY));
-        canvas.drawPath(outline(), paint);
+        drawDigits(canvas);
     }
 
     /** Let the widget grow or shrink into this size. */
@@ -276,24 +293,30 @@ public final class TallClock extends ViewGroup implements TextWatcher {
     }
 
     /** The digits come from this place on the screen; date and weather follow. */
-    Animator fromLockScreen(Rect lockDigits, int duration, float othersStart) {
+    Animator fromLockScreen(Rect lockDigits, String[] lock, int duration, float othersStart) {
+        if (lock.length == 8) digits.setLockWeight(lock[7], Integer.parseInt(lock[6]));
         int[] place = new int[2];
         getLocationOnScreen(place);
-        Shape start = new Shape(lockDigits.exactCenterX() - place[0], lockDigits.top - place[1],
-                digits.fullWidth(text(), lockDigits.width()), lockDigits.height());
+        RectF from = new RectF(lockDigits);
+        from.offset(-place[0], -place[1]);
+        Shape start = fit(from, 1);
+        RectF stock = size == STOCK ? stockInk() : null;
         ValueAnimator unlock = ValueAnimator.ofFloat(0, 1).setDuration(duration + Handover.LIMIT_MS);
         unlock.setInterpolator(null);
         boolean faded = Handover.takeFaded();
         Consumer<Float> show = at -> {
             if (faded) digitsAlpha = clamp(at / FADE_IN);
-            shown = start.to(target, GLIDE.getInterpolation(at));
+            float way = GLIDE.getInterpolation(at);
+            shown = start.to(stock == null ? target : fit(stock, 0), way);
+            ownPart = stock == null ? 0 : clamp((at - OWN_START) / (OWN_END - OWN_START));
+            lockPart = 1 - way;
             float others = clamp((at - othersStart) / (1 - othersStart));
             if (size == STOCK) content.setAlpha(others);
             else lineAlpha = others;
             showDigits();
         };
         begin();
-        placeGlass(start, target);
+        placeGlassAnew(start, target);
         if (size == STOCK) presence = 1;    // The lock screen's kind of digits on the way.
         host.setAlpha(1);       // The launcher has just made everything on the page invisible.
         animator = unlock;
@@ -391,6 +414,8 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         layoutTarget();
         shown = target;
         digitsAlpha = 1;
+        lockPart = 0;
+        ownPart = 0;
         fade(presence);
         moveContent(0, 0);
         clipAround(true);
@@ -420,9 +445,41 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         invalidate();
     }
 
+    private Shape fit(RectF frame, float lock) {
+        float[] shape = digits.fit(text(), frame, lock);
+        return new Shape(shape[0], shape[1], shape[2], shape[3]);
+    }
+
+    /** On the way to size 1 both fonts are there for a moment, one in the place of the other. */
+    private void drawDigits(Canvas canvas) {
+        Path path = outline();
+        if (ownPart <= 0) {
+            canvas.drawPath(path, paint);
+            return;
+        }
+        int alpha = paint.getAlpha();
+        if (ownPart < 1) {
+            paint.setAlpha(Math.round(alpha * (1 - ownPart)));
+            canvas.drawPath(path, paint);
+        }
+        RectF place = new RectF();
+        path.computeBounds(place, true);
+        Path own = new Path();
+        RectF ink = new RectF();
+        String content = time.getText().toString();
+        time.getPaint().getTextPath(content, 0, content.length(), 0, 0, own);
+        own.computeBounds(ink, true);
+        Matrix move = new Matrix();
+        move.setRectToRect(ink, place, Matrix.ScaleToFit.FILL);
+        own.transform(move);
+        paint.setAlpha(Math.round(alpha * ownPart));
+        canvas.drawPath(own, paint);
+        paint.setAlpha(alpha);
+    }
+
     /** Size 1 keeps the widget's own font. */
     private Path outline() {
-        if (size != STOCK || animator != null && presence > 0) return digits.path(text(), shown.centerX, shown.top, shown.width, shown.height);
+        if (size != STOCK || animator != null && presence > 0) return digits.path(text(), shown.centerX, shown.top, shown.width, shown.height, lockPart);
         Path path = new Path();
         Rect ink = new Rect();
         String content = time.getText().toString();
@@ -545,12 +602,18 @@ public final class TallClock extends ViewGroup implements TextWatcher {
 
     /** The digits of the widget's own content where it belongs. */
     private Shape stockShape() {
+        RectF ink = stockInk();
+        return ink == null ? null : new Shape(ink.centerX(), ink.top, digits.fullWidth(text(), ink.width()), ink.height());
+    }
+
+    private RectF stockInk() {
         Rect ink = time == null ? null : Digits.onScreen(time, scale());
         if (ink == null) return null;
         int[] place = new int[2];
         host.getLocationOnScreen(place);
-        return new Shape(ink.exactCenterX() - place[0] - getLeft() - content.getTranslationX(),
-                ink.top - place[1] - getTop() - content.getTranslationY(), digits.fullWidth(text(), ink.width()), ink.height());
+        RectF frame = new RectF(ink);
+        frame.offset(-place[0] - getLeft() - content.getTranslationX(), -place[1] - getTop() - content.getTranslationY());
+        return frame;
     }
 
     /** The launcher draws the widget's own content smaller in the grid with 7 rows. */
@@ -564,7 +627,7 @@ public final class TallClock extends ViewGroup implements TextWatcher {
         float solid = isGlass() ? 1 - glass : 1;
         paint.setColor(time.getCurrentTextColor());
         paint.setAlpha(Math.round(paint.getAlpha() * digitsAlpha * solid));
-        if (drawsDigits() && solid > 0) canvas.drawPath(outline(), paint);
+        if (drawsDigits() && solid > 0) drawDigits(canvas);
         if (lineAlpha > 0) drawLine(canvas);
     }
 

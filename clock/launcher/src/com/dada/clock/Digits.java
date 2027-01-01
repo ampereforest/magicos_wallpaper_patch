@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 /** Finds clock texts and where their digits are on the screen. */
 final class Digits {
-    /** SystemUI writes, the launcher reads: "left top right bottom width height" of the digits and of the screen. */
+    /** SystemUI writes, the launcher reads: "left top right bottom width height share text": the drawn digits, the screen, how much of its frame this text fills. */
     static final String SETTING = "dada_lock_clock";
 
     private Digits() {}

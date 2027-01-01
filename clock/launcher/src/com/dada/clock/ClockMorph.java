@@ -39,7 +39,7 @@ public final class ClockMorph {
                 if (from == null) continue;
                 TallClock clock = TallClock.forUnlock((AppWidgetHostView) view);
                 if (!clock.ready()) return;
-                Animator morph = clock.fromLockScreen(from, DURATION_MS, OTHERS_START);
+                Animator morph = clock.fromLockScreen(from, lockClock(view), DURATION_MS, OTHERS_START);
                 views.remove(view);
                 unlock.play(morph);
                 return;
@@ -77,11 +77,15 @@ public final class ClockMorph {
         return digits == null || !inOneRow(digits) ? null : digits;
     }
 
+    private static String[] lockClock(View widget) {
+        String setting = Settings.Global.getString(widget.getContext().getContentResolver(), Digits.SETTING);
+        return setting == null ? new String[0] : setting.split(" ");
+    }
+
     /** Where SystemUI drew them, if that was on this screen. */
     private static Rect lockDigits(View widget) {
-        String setting = Settings.Global.getString(widget.getContext().getContentResolver(), Digits.SETTING);
-        String[] numbers = setting == null ? new String[0] : setting.split(" ");
-        if (numbers.length != 6) return null;
+        String[] numbers = lockClock(widget);
+        if (numbers.length < 6) return null;
         int[] value = new int[6];
         for (int i = 0; i < 6; i++) value[i] = Integer.parseInt(numbers[i]);
         Point screen = new Point();

@@ -16,7 +16,8 @@ import android.view.animation.AnimationUtils;
 final class Handover extends ContentObserver {
     private static final Uri READY = Settings.Global.getUriFor("dada_clock_ready");
     private static final Uri GONE = Settings.Global.getUriFor("dada_clock_gone");
-    static final int LIMIT_MS = 150;
+    static final int LIMIT_MS = 200;
+    private static final int SHOWN_MS = 33;
     private static final Uri FADED = Settings.Global.getUriFor("dada_clock_faded");
     private static final Uri SOLID = Settings.Global.getUriFor("dada_clock_solid");
     private static ContentObserver listener;
@@ -55,9 +56,9 @@ final class Handover extends ContentObserver {
         return was;
     }
 
-    /** With the animation's first frame. */
+    /** With the animation's first frame. The window manager shows this window a moment after its first frame: without the wait one black frame could appear. */
     void begin() {
-        view.getViewTreeObserver().registerFrameCommitCallback(() -> resolver.notifyChange(READY, null));
+        view.getViewTreeObserver().registerFrameCommitCallback(() -> view.postDelayed(() -> resolver.notifyChange(READY, null), SHOWN_MS));
         view.invalidate();
     }
 
